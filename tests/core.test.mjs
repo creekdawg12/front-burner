@@ -21,25 +21,25 @@ const mustAt = (state, title, due, now = MON) => {
 };
 
 test('quick add: plain text goes in untouched', () => {
-  const p = fb.parseQuickAdd('Clean up CAD templates', SUN);
-  assert.equal(p.title, 'Clean up CAD templates');
+  const p = fb.parseQuickAdd('Clean up the drawing templates', SUN);
+  assert.equal(p.title, 'Clean up the drawing templates');
   assert.equal(p.due, null);
   assert.equal(p.level, null);
 });
 
 test('quick add: date, time, project tag and Must hint', () => {
-  const p = fb.parseQuickAdd('Call Marion Co about ROW tomorrow 2pm #1600L400 !', SUN);
-  assert.equal(p.title, 'Call Marion Co about ROW');
-  assert.equal(p.project, '1600L400');
+  const p = fb.parseQuickAdd('Call the county about the plats tomorrow 2pm #24-117 !', SUN);
+  assert.equal(p.title, 'Call the county about the plats');
+  assert.equal(p.project, '24-117');
   assert.equal(p.level, 'must');
   assert.deepEqual(p.due, at(2026, 11, 30, 14, 0));
 });
 
 test('quick add: common date and time shapes', () => {
   const cases = [
-    ['Send plats fri 10am', at(2026, 12, 4, 10, 0), 'Send plats'],
-    ['Send plats by Friday at 3', at(2026, 12, 4, 15, 0), 'Send plats'],
-    ['Send plats next fri', at(2026, 12, 4, 17, 0), 'Send plats'],
+    ['Send drawings fri 10am', at(2026, 12, 4, 10, 0), 'Send drawings'],
+    ['Send drawings by Friday at 3', at(2026, 12, 4, 15, 0), 'Send drawings'],
+    ['Send drawings next fri', at(2026, 12, 4, 17, 0), 'Send drawings'],
     ['Pay invoice 12/3', at(2026, 12, 3, 17, 0), 'Pay invoice'],
     ['Pay invoice 1/5', at(2027, 1, 5, 17, 0), 'Pay invoice'],
     ['Pay invoice dec 3rd 9:30am', at(2026, 12, 3, 9, 30), 'Pay invoice'],
@@ -127,9 +127,9 @@ test('no blind snooze: moves are counted and the third needs a reason', () => {
   assert.ok(fb.moveMust(s, t.id, at(2026, 12, 3, 10), {}, later).counted);
   assert.equal(t.moves, 2);
   assert.equal(fb.moveMust(s, t.id, at(2026, 12, 4, 10), {}, later).error, 'blocker');
-  assert.ok(fb.moveMust(s, t.id, at(2026, 12, 4, 10), { blocker: 'Waiting on survey' }, later).ok);
+  assert.ok(fb.moveMust(s, t.id, at(2026, 12, 4, 10), { blocker: 'Waiting on the field crew' }, later).ok);
   assert.equal(t.moves, 3);
-  assert.equal(t.blocker, 'Waiting on survey');
+  assert.equal(t.blocker, 'Waiting on the field crew');
   // Pulling it earlier is never a snooze.
   assert.equal(fb.moveMust(s, t.id, at(2026, 12, 3, 10), {}, later).counted, false);
   assert.equal(t.moves, 3);
@@ -138,7 +138,7 @@ test('no blind snooze: moves are counted and the third needs a reason', () => {
 test('recurring Musts: done makes the next one, on the right day', () => {
   const s = fresh();
   const now = at(2026, 12, 1, 9);
-  const q = fb.addTask(s, { title: 'SF-270', level: 'must', due: at(2026, 12, 31, 17), repeat: { n: 3, unit: 'month' } }, now).task;
+  const q = fb.addTask(s, { title: 'Quarterly request', level: 'must', due: at(2026, 12, 31, 17), repeat: { n: 3, unit: 'month' } }, now).task;
   assert.equal(q.repeat.day, 31);
   let cur = q;
   const seen = [];
@@ -150,7 +150,7 @@ test('recurring Musts: done makes the next one, on the right day', () => {
   }
   assert.deepEqual(seen, ['2027-03-31', '2027-06-30', '2027-09-30', '2027-12-31', '2028-03-31']);
 
-  const m = fb.addTask(s, { title: 'LADOTD', level: 'must', due: at(2027, 1, 30, 17), repeat: { n: 1, unit: 'month' } }, now).task;
+  const m = fb.addTask(s, { title: 'Monthly progress report', level: 'must', due: at(2027, 1, 30, 17), repeat: { n: 1, unit: 'month' } }, now).task;
   const r1 = fb.completeTask(s, m.id, at(2027, 1, 29, 9));
   assert.equal(fb.ymd(new Date(r1.next.due)), '2027-02-28');
   const r2 = fb.completeTask(s, r1.next.id, at(2027, 2, 27, 9));
@@ -220,7 +220,7 @@ test('hand off, nudge, take back', () => {
   const s = fresh();
   const t = mustAt(s, 'Permit', at(2026, 12, 2, 10));
   assert.equal(fb.handOff(s, t.id, ' ', null, MON).error, 'who');
-  assert.ok(fb.handOff(s, t.id, 'MDOT', null, MON).ok);
+  assert.ok(fb.handOff(s, t.id, 'State DOT', null, MON).ok);
   assert.equal(t.level, 'waiting');
   assert.equal(t.from, 'must');
   assert.equal(t.checkBack, '2026-12-03');
@@ -285,7 +285,7 @@ test('merge: newest edit of each task wins, in both directions', () => {
 test('the file format round trips and keeps one task per line', () => {
   const s = fresh();
   mustAt(s, 'Quote "this" and that’s it', at(2026, 12, 2, 10));
-  fb.addTask(s, { title: 'b', project: 'LSBP-46(23)' }, MON);
+  fb.addTask(s, { title: 'b', project: 'BR-12(3)' }, MON);
   const text = fb.serialize(s);
   const back = fb.normalize(JSON.parse(text));
   assert.deepEqual(back, s);

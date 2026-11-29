@@ -4,6 +4,9 @@ import * as fb from './core.js';
 const DEFAULT_REPO = 'creekdawg12/front-burner-data';
 const DEFAULT_PATH = 'tasks.json';
 const API = 'https://api.github.com';
+// GitHub fills in the token form from this link: name, one year, and Contents: Read and write.
+const TOKEN_LINK =
+  'https://github.com/settings/personal-access-tokens/new?name=Front+Burner&description=Front+Burner+app%3A+read+and+write+the+task+list&expires_in=365&contents=write';
 const KEY = { state: 'fb.state', cfg: 'fb.cfg', meta: 'fb.meta', ui: 'fb.ui', notices: 'fb.notices' };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const ZONES = [
@@ -1093,7 +1096,7 @@ function openSettings() {
         el(
           'div',
           { class: 'links' },
-          el('a', { class: 'link', href: 'https://github.com/settings/personal-access-tokens/new', target: '_blank', rel: 'noopener' }, 'Create a token on GitHub'),
+          el('a', { class: 'link', href: TOKEN_LINK, target: '_blank', rel: 'noopener' }, 'Create the token on GitHub'),
           cfg.token
             ? link(
                 'Forget the token',
@@ -1113,10 +1116,9 @@ function openSettings() {
         el(
           'ol',
           { class: 'steps' },
-          el('li', {}, 'On that GitHub page, name the token Front Burner and pick the longest expiration offered.'),
-          el('li', {}, 'Repository access: Only select repositories, then choose front-burner-data.'),
-          el('li', {}, 'Permissions: Repository permissions, Contents, Read and write. Nothing else.'),
-          el('li', {}, 'Generate it, copy it, and paste it above.'),
+          el('li', {}, 'The link opens GitHub with the name, a one year expiration and the one permission it needs (Contents: Read and write) already filled in.'),
+          el('li', {}, `Under Repository access choose Only select repositories, then pick ${cfg.repo.split('/')[1] || 'the list repo'}.`),
+          el('li', {}, 'Generate the token, copy it, and paste it above. Each phone or computer needs it pasted once.'),
         ),
 
         el('h3', { class: 'set-h' }, 'Rules'),

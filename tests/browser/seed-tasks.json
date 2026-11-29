@@ -1,0 +1,9 @@
+{
+"schema": 1,
+"settings": {"mustCap":5,"windowDays":7,"staleDays":30,"rollLimit":2,"defaultDueHour":17,"tz":"America/Chicago","updatedAt":"1970-01-01T00:00:00.000Z"},
+"tasks": [
+{"id":"tmx2ep3ewyqnq","title":"File the quarterly reimbursement request","level":"must","status":"open","project":"23-062","due":"2026-12-31T23:00:00.000Z","repeat":{"n":3,"unit":"month","day":31},"who":"","checkBack":null,"from":null,"notes":"","moves":0,"blocker":"","nudges":0,"weekStart":null,"queuedAt":null,"keptAt":null,"rank":0,"spawnedId":null,"src":"seed","createdAt":"2026-11-29T22:24:05.000Z","updatedAt":"2026-11-29T22:24:05.000Z","doneAt":null},
+{"id":"tmx2ep46okuoq","title":"Monthly progress report","level":"must","status":"open","project":"23-062","due":"2027-01-10T23:00:00.000Z","repeat":{"n":1,"unit":"month","day":10},"who":"","checkBack":null,"from":null,"notes":"","moves":0,"blocker":"","nudges":0,"weekStart":null,"queuedAt":null,"keptAt":null,"rank":0,"spawnedId":null,"src":"seed","createdAt":"2026-11-29T22:24:06.000Z","updatedAt":"2026-11-29T22:24:06.000Z","doneAt":null},
+{"id":"tmx2ep4ygasr9","title":"Quarterly agency reports","level":"must","status":"open","project":"","due":"2027-01-30T23:00:00.000Z","repeat":{"n":3,"unit":"month","day":30},"who":"","checkBack":null,"from":null,"notes":"","moves":0,"blocker":"","nudges":0,"weekStart":null,"queuedAt":null,"keptAt":null,"rank":0,"spawnedId":null,"src":"seed","createdAt":"2026-11-29T22:24:07.000Z","updatedAt":"2026-11-29T22:24:07.000Z","doneAt":null}
+]
+}

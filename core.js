@@ -1,7 +1,7 @@
 // Front Burner core: pure logic shared by the app and its tests.
 // No DOM, no storage, no network. Everything here takes `now` so it can be tested.
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.0.1';
 export const SCHEMA = 1;
 
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -758,7 +758,7 @@ function parseTrailingDate(s, now) {
   return { date, tonight, weekdayToday, rest: s.slice(0, m.index).trim() };
 }
 
-// "Call Marion Co about ROW tomorrow 2pm #1600L400 !" becomes a title, a due time,
+// "Call the county about the plats tomorrow 2pm #24-117 !" becomes a title, a due time,
 // a project tag and a level hint. Dates are only read from the end of the line.
 export function parseQuickAdd(text, now = new Date(), settings = DEFAULT_SETTINGS) {
   let s = String(text || '')

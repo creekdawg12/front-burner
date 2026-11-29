@@ -49,7 +49,7 @@ Two scheduled tasks in Claude drive them, both in Central time:
   for Musts added since the morning.
 
 A reminder that finds its Must already answered ends without a word. Replying to a reminder in plain
-words ("done", "move to Thu 2 pm", "hand off to MDOT", "drop") updates the list.
+words ("done", "move to Thu 2 pm", "hand off to State DOT", "drop") updates the list.
 
 ## Working on it
 
@@ -59,7 +59,8 @@ words ("done", "move to Thu 2 pm", "hand off to MDOT", "drop") updates the list.
 
 `tests/browser/` has two browser runs against a fake GitHub: `chrome_flow.py` (Playwright and Chrome,
 phone sized) and `webkit_smoke.py` (WebKitGTK through WebDriver, the engine family behind iPhone Safari).
-Both take three arguments: the app folder, a `tasks.json` to seed the fake with, and a folder for screenshots.
+Both take three arguments: the app folder, a list to seed the fake with (`tests/browser/seed-tasks.json`), and a folder for screenshots.
+Everything in the tests is made-up sample data.
 
 To release: bump `VERSION` in both `core.js` and `sw.js` (a test checks they match), commit, push to `main`.
 GitHub Pages serves `main`. Phones pick up the new files the next time the app is opened with a signal.

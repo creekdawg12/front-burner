@@ -81,24 +81,24 @@ async () => {
   const ago = (d, h = 9) => { const x = fb.addDays(now, -d); x.setHours(h, 0, 0, 0); return x; };
   const at = (d, h, m = 0) => { const x = fb.addDays(now, d); x.setHours(h, m, 0, 0); return x; };
   const must = (title, due, extra = {}, when = ago(3)) => { const r = fb.addTask(s, { title, level: 'must', due, ...extra }, when); if (!r.ok) throw new Error(title + ' ' + r.error); return r.task; };
-  const hyd = must('Submit White Road hydraulic report', new Date(now.getTime() - 2.2 * 3600000), { project: 'LSBP-46(23)' });
-  const call = must('Call Marion County about the ROW plats', new Date(now.getTime() + 95 * 60000), { project: '1600L400' });
+  const hyd = must('Submit the drainage report', new Date(now.getTime() - 2.2 * 3600000), { project: 'BR-12(3)' });
+  const call = must('Call the county about the plats', new Date(now.getTime() + 95 * 60000), { project: '24-117' });
   fb.moveMust(s, call.id, new Date(now.getTime() + 96 * 60000), {}, ago(2));
   fb.moveMust(s, call.id, new Date(now.getTime() + 97 * 60000), {}, ago(1));
-  must('Bid opening, Columbia airport taxiway', at(2, 10));
-  must('Send PPMA restripe quantities to the contractor', at(4, 15), { project: '1471C447' });
-  must('File FRA SF-270 reimbursement request', at(32, 17), { project: '2362C027', repeat: { n: 3, unit: 'month' } });
-  must('LADOTD Monthly Progress Report', at(42, 17), { project: '2362C027', repeat: { n: 1, unit: 'month' } });
-  fb.addTask(s, { title: 'Review OR plans', level: 'week', project: '1600L400' }, ago(16));
-  fb.addTask(s, { title: 'Order survey stakes', level: 'week' }, ago(9));
-  fb.addTask(s, { title: 'Draft the Magee runway extension scope', level: 'week' }, ago(1));
-  fb.addTask(s, { title: 'Permit status', level: 'waiting', who: 'MDOT', checkBack: fb.ymd(fb.addDays(now, -1)) }, ago(6));
-  fb.addTask(s, { title: 'Signed easement, parcel 12', level: 'waiting', who: 'County attorney', checkBack: fb.ymd(fb.addDays(now, 4)) }, ago(2));
-  const q = ['Clean up the CAD templates', 'Read the new MDEQ stormwater guidance', 'Price a plotter service contract', 'Sort the pond survey photos', 'Renew the Civil 3D seat', 'Update the State Aid dashboard notes', 'Look at shop building quotes'];
+  must('Bid opening at the airport', at(2, 10));
+  must('Send quantities to the contractor', at(4, 15), { project: '24-203' });
+  must('File the quarterly reimbursement request', at(32, 17), { project: '23-062', repeat: { n: 3, unit: 'month' } });
+  must('Monthly progress report', at(42, 17), { project: '23-062', repeat: { n: 1, unit: 'month' } });
+  fb.addTask(s, { title: 'Review the plans', level: 'week', project: '24-117' }, ago(16));
+  fb.addTask(s, { title: 'Order stakes', level: 'week' }, ago(9));
+  fb.addTask(s, { title: 'Draft the scope for the new job', level: 'week' }, ago(1));
+  fb.addTask(s, { title: 'Permit status', level: 'waiting', who: 'State DOT', checkBack: fb.ymd(fb.addDays(now, -1)) }, ago(6));
+  fb.addTask(s, { title: 'Signed agreement', level: 'waiting', who: 'County attorney', checkBack: fb.ymd(fb.addDays(now, 4)) }, ago(2));
+  const q = ['Clean up the drawing templates', 'Read the new stormwater guidance', 'Price a plotter service contract', 'Sort the site photos', 'Renew the software seat', 'Update the project notes', 'Look at building quotes'];
   q.forEach((title, i) => fb.addTask(s, { title }, ago(i < 2 ? 41 - i : 12 - i)));
-  const d1 = fb.addTask(s, { title: 'Email the hydraulic report draft to the county' }, ago(5)).task;
+  const d1 = fb.addTask(s, { title: 'Email the report draft to the county' }, ago(5)).task;
   fb.completeTask(s, d1.id, ago(1, 15));
-  const d2 = fb.addTask(s, { title: 'Stake the driveway culvert' }, ago(5)).task;
+  const d2 = fb.addTask(s, { title: 'Stake the driveway' }, ago(5)).task;
   fb.completeTask(s, d2.id, ago(2, 11));
   localStorage.setItem('fb.state', JSON.stringify(s));
   localStorage.setItem('fb.notices', JSON.stringify({ [hyd.id]: { due: hyd.due, count: 3, over: 2, lastAt: now.toISOString() } }));
@@ -139,10 +139,10 @@ def run():
             page.click("#capture")
             page.wait_for_selector("dialog.sheet.top[open]")
             check("add sheet focuses the text box", page.evaluate("document.activeElement && document.activeElement.classList.contains('bigin')"))
-            page.fill(".bigin", "Clean up the CAD templates")
+            page.fill(".bigin", "Clean up the drawing templates")
             page.keyboard.press("Enter")
-            check("plain add goes to the queue", "Added to the queue: Clean up the CAD templates" in page.inner_text("dialog .msg"))
-            page.fill(".bigin", "Call Marion County about ROW tomorrow 2pm #1600L400 !")
+            check("plain add goes to the queue", "Added to the queue: Clean up the drawing templates" in page.inner_text("dialog .msg"))
+            page.fill(".bigin", "Call the county about the plats tomorrow 2pm #24-117 !")
             page.wait_for_timeout(100)
             check("typing ! switches to Must", page.is_checked("dialog input[value=must]"))
             check("the date is read back", page.inner_text("dialog .read").split("\n")[0].strip() in ("Reads as Tomorrow 2:00 pm", "Reads as Tomorrow 2:00 pmNot a date") or page.inner_text("dialog .read").replace("\n", " ").startswith("Reads as Tomorrow 2:00 pm Not a date"), repr(page.inner_text("dialog .read")))
@@ -152,7 +152,7 @@ def run():
             page.wait_for_timeout(350); page.screenshot(path=str(SHOTS / "02-add-must.png"))
             page.keyboard.press("Enter")
             msg = page.inner_text("dialog .msg")
-            check("Must added with clean title", "Added a Must, due Tomorrow 2:00 pm: Call Marion County about ROW" in msg, msg)
+            check("Must added with clean title", "Added a Must, due Tomorrow 2:00 pm: Call the county about the plats" in msg, msg)
             # A Must without a time is refused.
             page.fill(".bigin", "Something vague")
             page.keyboard.press("Enter")
@@ -162,7 +162,7 @@ def run():
             check("same text goes to This week", "Added to This week: Something vague" in page.inner_text("dialog .msg"))
             page.check("dialog input[value=waiting]", force=True)
             page.fill(".bigin", "Permit status")
-            page.fill("dialog input[placeholder='Name or agency']", "MDOT")
+            page.fill("dialog input[placeholder='Name or agency']", "State DOT")
             page.keyboard.press("Enter")
             check("waiting item added", "Added to Waiting on: Permit status" in page.inner_text("dialog .msg"))
             # "Not a date" keeps the words in the title.
@@ -217,21 +217,21 @@ def run():
             page.wait_for_selector("dialog", state="detached")
 
             # Age the task so moves count, then move it twice; the third asks why.
-            page.evaluate("""() => { const s = JSON.parse(localStorage.getItem('fb.state')); for (const t of s.tasks) if (t.title.startsWith('Call Marion')) t.createdAt = new Date(Date.now() - 3600000).toISOString(); localStorage.setItem('fb.state', JSON.stringify(s)); }""")
+            page.evaluate("""() => { const s = JSON.parse(localStorage.getItem('fb.state')); for (const t of s.tasks) if (t.title.startsWith('Call the county')) t.createdAt = new Date(Date.now() - 3600000).toISOString(); localStorage.setItem('fb.state', JSON.stringify(s)); }""")
             page.reload()
             page.wait_for_selector(".cooktop")
             def local_in(days, hour=10):
                 return page.evaluate("async ([d, h]) => { const fb = await import('./core.js'); const x = fb.addDays(new Date(), d); x.setHours(h, 0, 0, 0); return fb.toLocalInput(x); }", [days, hour])
 
             for n in (2, 3):
-                page.click(".must:has-text('Call Marion') .open")
+                page.click(".must:has-text('Call the county') .open")
                 page.click("dialog .btn:has-text('Move')")
                 page.wait_for_selector("dialog input[type=datetime-local]")
                 page.fill("dialog input[type=datetime-local]", local_in(n))
                 page.click("dialog .btn.primary")
                 page.wait_for_selector("dialog", state="detached")
-            check("moves are counted on the card", "Moved twice" in page.inner_text(".must:has-text('Call Marion')"), page.inner_text(".must:has-text('Call Marion')"))
-            page.click(".must:has-text('Call Marion') .open")
+            check("moves are counted on the card", "Moved twice" in page.inner_text(".must:has-text('Call the county')"), page.inner_text(".must:has-text('Call the county')"))
+            page.click(".must:has-text('Call the county') .open")
             page.click("dialog .btn:has-text('Move')")
             page.wait_for_selector("dialog textarea")
             check("third move asks what is in the way", "Moved twice already" in page.inner_text("dialog .nudge-note"))
@@ -241,27 +241,27 @@ def run():
             page.click("dialog .btn.primary")
             check("no reason, no move", "Say what is in the way first" in page.inner_text("dialog .msg"))
             page.wait_for_timeout(350); page.screenshot(path=str(SHOTS / "06-move-blocker.png"))
-            page.fill("dialog textarea", "Waiting on the survey crew")
+            page.fill("dialog textarea", "Waiting on the field crew")
             page.click("dialog .btn.primary")
             page.wait_for_selector("dialog", state="detached")
-            check("with a reason it moves", "Moved 3 times" in page.inner_text(".must:has-text('Call Marion')"))
+            check("with a reason it moves", "Moved 3 times" in page.inner_text(".must:has-text('Call the county')"))
             check("undo toast is offered", page.locator(".toast button:has-text('Undo')").count() == 1)
             box = page.evaluate("(() => { const r = document.getElementById('toasts').getBoundingClientRect(); return [Math.round(r.y), Math.round(r.height), innerHeight]; })()")
             check("toast is a small strip near the bottom", box[1] < 140 and box[0] > box[2] * 0.6, str(box))
             page.screenshot(path=str(SHOTS / "06b-toast.png"))
             page.click(".toast button:has-text('Undo')")
-            check("undo restores the count", "Moved twice" in page.inner_text(".must:has-text('Call Marion')"))
+            check("undo restores the count", "Moved twice" in page.inner_text(".must:has-text('Call the county')"))
 
             # Hand off, then take it back as done.
-            page.click(".must:has-text('Call Marion') .open")
+            page.click(".must:has-text('Call the county') .open")
             page.click("dialog .btn:has-text('Hand off')")
             page.wait_for_selector("dialog input[placeholder='Name or agency']")
             page.click("dialog .btn.primary")
             check("hand off needs a name", "Say who has it" in page.inner_text("dialog .msg"))
-            page.click("dialog .pick:has-text('MDOT')")
+            page.click("dialog .pick:has-text('State DOT')")
             page.click("dialog .btn.primary")
             page.wait_for_selector("dialog", state="detached")
-            check("handed off item is under Waiting on", "MDOT: Call Marion County about ROW" in page.inner_text(".sec.wait"))
+            check("handed off item is under Waiting on", "State DOT: Call the county about the plats" in page.inner_text(".sec.wait"))
             check("its burner is free again", page.locator(".hob .burner.off").count() == 4)
 
             # ---------- 5. cap of five ----------
@@ -284,13 +284,13 @@ def run():
 
             # ---------- 6. recurring done ----------
             page.click(".cooktop .fold")
-            page.click(".later:has-text('SF-270')")
+            page.click(".later:has-text('reimbursement')")
             page.click("dialog .btn.primary")
             page.wait_for_selector("dialog", state="detached")
             toast = page.inner_text(".toast")
             check("done on a recurring Must sets up the next", "Next one is due Wed Mar 31, 2027 5:00 pm" in toast, toast)
             page.wait_for_function("document.getElementById('pilot-text').textContent.startsWith('Synced')")
-            sf = [t for t in gh.tasks() if t["title"].startswith("File FRA SF-270")]
+            sf = [t for t in gh.tasks() if t["title"].startswith("File the quarterly reimbursement")]
             check("remote has the done one and the next one", sorted(t["status"] for t in sf) == ["done", "open"] and any(t["due"] == "2027-03-31T22:00:00.000Z" for t in sf), json.dumps([(t["status"], t["due"]) for t in sf]))
 
             # ---------- 7. changes from Claude's side arrive, and a write conflict is survived ----------
@@ -344,8 +344,8 @@ def run():
                     page.wait_for_timeout(350); page.screenshot(path=str(SHOTS / "11-decide.png"))
                     body = page.inner_text("dialog")
                     check("review lists rolled items and check backs", "Rolled over twice" in body and "Time to check back" in body, body[:200])
-                    page.click("dialog .rv-item:has-text('Review OR plans') .pick:has-text('Back to the queue')")
-                    check("deciding in place updates the sheet", "Review OR plans" not in page.inner_text("dialog"))
+                    page.click("dialog .rv-item:has-text('Review the plans') .pick:has-text('Back to the queue')")
+                    check("deciding in place updates the sheet", "Review the plans" not in page.inner_text("dialog"))
                     page.click("dialog .btn:has-text('Close')")
                     page.wait_for_selector("dialog", state="detached")
                     page.click(".must.over .open")
