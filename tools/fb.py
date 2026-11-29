@@ -14,7 +14,7 @@ Standard library only. Point it at the folder that holds tasks.json:
 
   python3 fb.py rundown              the morning rundown text, or NOTHING
   python3 fb.py check                Musts that need a ping right now, or NOTHING (records the pings)
-  python3 fb.py plan                 times later today when a Must should be checked, or NOTHING
+  python3 fb.py plan                 times later today worth a one-time reminder, or NOTHING (for chat sessions)
   python3 fb.py list [LEVEL]         open items; LEVEL is must, week, queue or waiting
   python3 fb.py add "TITLE" [--level L] [--due "YYYY-MM-DD HH:MM"] [--project P]
                     [--who W] [--check YYYY-MM-DD] [--repeat weekly|monthly|quarterly|yearly] [--notes N]

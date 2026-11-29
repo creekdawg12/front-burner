@@ -43,13 +43,15 @@ Plus a side lane, Waiting on, for when someone else has the ball. It carries a c
 
 Two scheduled tasks in Claude drive them, both in Central time:
 
-- Morning rundown, daily: sends `fb.py rundown`, then asks `fb.py plan` for that day's check times and
-  creates a one-time reminder for each (an hour before a Must is due, ten minutes after, and an hour after that).
-- Sweep, 12:13 pm and 4:13 pm: sends `fb.py check` if anything is due soon or overdue, and plans reminders
-  for Musts added since the morning.
+- Morning rundown, 6:34 am daily: sends what `fb.py rundown` prints. Missed Musts lead, then today's Musts,
+  the rest of the week, This week, and check backs. Quiet weekends and empty days send nothing.
+- Must check, every hour at 13 past from 7 am to 7 pm: sends what `fb.py check` prints. A Must gets a
+  heads-up inside its last 75 minutes, then a ping each hour once it is overdue, slowing to every three
+  hours after the third. A check that finds nothing due ends without a word.
 
-A reminder that finds its Must already answered ends without a word. Replying to a reminder in plain
-words ("done", "move to Thu 2 pm", "hand off to State DOT", "drop") updates the list.
+Replying to a reminder in plain words ("done", "move to Thu 2 pm", "hand off to the county", "drop")
+updates the list. A scheduled run cannot create other scheduled tasks, so exact-time one-off reminders
+can only be made from a chat; `fb.py plan` lists the times worth one.
 
 ## Working on it
 
