@@ -33,12 +33,29 @@ Plus a side lane, Waiting on, for when someone else has the ball. It carries a c
   The app reads and writes it through the GitHub API with a fine-grained token that is kept
   only on the device. Each task carries its own last-edited time; when two sides changed
   things, the newest edit of each task wins.
-- Claude's scheduled reminders read the same file with `fb.py` in the data repo.
+- Claude's scheduled reminders read the same file with `tools/fb.py`. The helper lives in this
+  repo on purpose: the private repo holds data only, so a token that can write the list
+  cannot change the code that reads it.
+- Every app served from creekdawg12.github.io shares one browser storage area. Keep the token
+  scoped to the one list repo, with Contents access and nothing more.
+
+## Reminders
+
+Two scheduled tasks in Claude drive them, both in Central time:
+
+- Morning rundown, daily: sends `fb.py rundown`, then asks `fb.py plan` for that day's check times and
+  creates a one-time reminder for each (an hour before a Must is due, ten minutes after, and an hour after that).
+- Sweep, 12:13 pm and 4:13 pm: sends `fb.py check` if anything is due soon or overdue, and plans reminders
+  for Musts added since the morning.
+
+A reminder that finds its Must already answered ends without a word. Replying to a reminder in plain
+words ("done", "move to Thu 2 pm", "hand off to MDOT", "drop") updates the list.
 
 ## Working on it
 
     node --test tests/core.test.mjs          # the rules, in whatever time zone the machine is in
     TZ=Pacific/Honolulu node --test tests/core.test.mjs
+    python3 -m unittest discover -s tests -p "test_*.py"     # the reminder helper
 
 `tests/browser/` has two browser runs against a fake GitHub: `chrome_flow.py` (Playwright and Chrome,
 phone sized) and `webkit_smoke.py` (WebKitGTK through WebDriver, the engine family behind iPhone Safari).
