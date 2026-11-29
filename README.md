@@ -1,2 +1,50 @@
-# front-burner
-Front Burner: a to-do app where the level decides how loud it gets
+# Front Burner
+
+A to-do list where the level decides how loud the app is allowed to be.
+
+Live at https://creekdawg12.github.io/front-burner/ (add it to the iPhone home screen).
+
+## The three levels
+
+| Level | What goes in | How loud it gets |
+|---|---|---|
+| Must | A real deadline or promise, with a date and a time. At most 5 in the next 7 days. | Scheduled reminders that repeat until it is answered |
+| This week | Committed, timing flexible | Morning rundown only |
+| Queue | Everything else, ranked | Silent, reviewed on Fridays |
+
+Plus a side lane, Waiting on, for when someone else has the ball. It carries a check back date.
+
+## The rules the app enforces
+
+- A Must ends four ways: done, moved to a specific time, handed off, or dropped a level. There is no snooze.
+- Moves are counted. The third move needs a reason.
+- A sixth Must inside the window is refused until one is dropped or moved.
+- A This week item that rolls over twice has to be decided: make it a Must, shrink it, hand it off, or send it back.
+- Queue items older than 30 days come up for a keep or kill on Fridays.
+- New items go to the Queue unless told otherwise. Nothing becomes a Must without a date and time.
+
+## How it is put together
+
+- Plain HTML, CSS and JavaScript. No build step, no outside scripts.
+- `core.js` holds every rule and has no browser code in it, so it is tested with Node.
+- `app.js` is the screen, the local copy, and the sync.
+- `sw.js` keeps a copy of the app on the device so it opens with no signal.
+- The list itself is not in this repo. It lives in a private repo (`front-burner-data`) as `tasks.json`.
+  The app reads and writes it through the GitHub API with a fine-grained token that is kept
+  only on the device. Each task carries its own last-edited time; when two sides changed
+  things, the newest edit of each task wins.
+- Claude's scheduled reminders read the same file with `fb.py` in the data repo.
+
+## Working on it
+
+    node --test tests/core.test.mjs          # the rules, in whatever time zone the machine is in
+    TZ=Pacific/Honolulu node --test tests/core.test.mjs
+
+`tests/browser/` has two browser runs against a fake GitHub: `chrome_flow.py` (Playwright and Chrome,
+phone sized) and `webkit_smoke.py` (WebKitGTK through WebDriver, the engine family behind iPhone Safari).
+Both take three arguments: the app folder, a `tasks.json` to seed the fake with, and a folder for screenshots.
+
+To release: bump `VERSION` in both `core.js` and `sw.js` (a test checks they match), commit, push to `main`.
+GitHub Pages serves `main`. Phones pick up the new files the next time the app is opened with a signal.
+
+Fonts are Barlow and Barlow Condensed, under the SIL Open Font License (`fonts/OFL.txt`).
