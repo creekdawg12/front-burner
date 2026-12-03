@@ -159,6 +159,41 @@ class HelperTest(unittest.TestCase):
         dues = sorted(x["due"] for x in self.l.tasks() if x["title"] == "Quarterly request")
         self.assertEqual(dues, ["2026-12-31T23:00:00.000Z", "2027-03-31T22:00:00.000Z"])
 
+    def test_show_and_edit(self):
+        run = self.l.run
+        t = "2026-12-01T15:00:00Z"
+        run(t, "add", "Yearly filing", "--level", "must", "--due", "2026-12-15 17:00", "--repeat", "yearly",
+            "--project", "AG", "--notes=Open jobs:\n- Job one")
+        text = run(t, "show", "Yearly filing")
+        self.assertIn("Yearly filing [AG]", text)
+        self.assertIn("Must, due Tue Dec 15 5:00 pm, repeats yearly", text)
+        self.assertTrue(text.endswith("Notes:\nOpen jobs:\n- Job one"), text)
+
+        before = next(x for x in self.l.tasks() if x["title"] == "Yearly filing")
+        out = run("2026-12-02T15:00:00Z", "edit", "Yearly filing", "--notes=Open jobs:\n- Job one\n- Job two")
+        self.assertEqual(out, "Edited notes: Yearly filing")
+        after = next(x for x in self.l.tasks() if x["id"] == before["id"])
+        self.assertEqual(after["notes"], "Open jobs:\n- Job one\n- Job two")
+        self.assertEqual((after["due"], after["moves"]), (before["due"], 0), "an edit never moves the date")
+        self.assertGreater(after["updatedAt"], before["updatedAt"], "the edit has to win the merge with the phone")
+
+        # The notes ride along to the next one, on the same calendar day.
+        run("2026-12-14T15:00:00Z", "done", "Yearly filing")
+        nxt = [x for x in self.l.tasks() if x["title"] == "Yearly filing" and x["status"] == "open"]
+        self.assertEqual([(x["due"], x["notes"]) for x in nxt], [("2027-12-15T23:00:00.000Z", after["notes"])])
+
+        later = "2026-12-20T15:00:00Z"
+        self.assertEqual(run(later, "edit", nxt[0]["id"], "--repeat", "quarterly", "--title", "Quarterly  filing"),
+                         "Edited title, repeat: Quarterly filing")
+        self.assertEqual(self.l.tasks()[-1]["repeat"], {"n": 3, "unit": "month", "day": 15})
+        run(later, "edit", "Quarterly filing", "--repeat", "none")
+        self.assertIsNone(self.l.tasks()[-1]["repeat"])
+
+        for args in (["Quarterly filing"], ["Review the plans", "--repeat", "monthly"], ["Review the plans", "--title", "  "]):
+            self.assertTrue(run(later, "edit", *args, code=2).startswith("REFUSED"), args)
+        self.assertTrue(run(later, "edit", before["id"], "--notes", "x", code=2).startswith("REFUSED"), "a done item stays as it was")
+        self.assertIn("Done, Must, due", run(later, "show", before["id"]))
+
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_file_layout_matches_the_app(self):
         script = (

@@ -16,8 +16,11 @@ Standard library only. Point it at the folder that holds tasks.json:
   python3 fb.py check                Musts that need a ping right now, or NOTHING (records the pings)
   python3 fb.py plan                 times later today worth a one-time reminder, or NOTHING (for chat sessions)
   python3 fb.py list [LEVEL]         open items; LEVEL is must, week, queue or waiting
+  python3 fb.py show REF             one item in full, notes included
   python3 fb.py add "TITLE" [--level L] [--due "YYYY-MM-DD HH:MM"] [--project P]
                     [--who W] [--check YYYY-MM-DD] [--repeat weekly|monthly|quarterly|yearly] [--notes N]
+  python3 fb.py edit REF [--title T] [--notes N] [--project P] [--repeat weekly|monthly|quarterly|yearly|none]
+                    change the words on an item, or how it repeats; dates change only with move or put
   python3 fb.py done REF
   python3 fb.py move REF "YYYY-MM-DD HH:MM" [--why "what is in the way"]
   python3 fb.py handoff REF "WHO" [--check YYYY-MM-DD]
@@ -395,6 +398,36 @@ def add(state, now, title, level="queue", due=None, project="", who="", check=No
     return task
 
 
+def edit(state, now, task, title=None, notes=None, project=None, repeat=None):
+    """What the app's Edit sheet does. `repeat` is a REPEATS key, "none" to stop it, or None to leave it.
+    The due date is not touched here, so moves stay counted. Returns the names of the fields changed."""
+    if task["status"] != "open":
+        raise Refused("That item is no longer open.")
+    changed = []
+    if title is not None:
+        title = " ".join(title.split())
+        if not title:
+            raise Refused("Give it a name first.")
+        task["title"] = title
+        changed.append("title")
+    if project is not None:
+        task["project"] = project.strip()
+        changed.append("project")
+    if notes is not None:
+        task["notes"] = notes.strip()
+        changed.append("notes")
+    if repeat is not None:
+        if repeat != "none" and not task.get("due"):
+            raise Refused("Only an item with a due date can repeat. Make it a Must first.")
+        rule = REPEATS.get(repeat)
+        task["repeat"] = with_anchor(rule, parse_iso(task["due"]), zone_of(state)) if rule else None
+        changed.append("repeat")
+    if not changed:
+        raise Refused("Say what to change: --title, --notes, --project or --repeat.")
+    touch(task, now)
+    return changed
+
+
 def complete(state, now, task):
     if task["status"] != "open":
         raise Refused("That item is no longer open.")
@@ -655,6 +688,27 @@ def plan(state, now):
     return "\n".join(when.astimezone(zone).strftime("%Y-%m-%dT%H:%M:00") + f"[{name}]" for when in fresh)
 
 
+def show(state, now, task):
+    names = {"must": "Must", "week": "This week", "waiting": "Waiting on", "queue": "Queue"}
+    facts = [names.get(task["level"], task["level"])]
+    if task["status"] != "open":
+        facts.insert(0, task["status"].capitalize())
+    if task.get("due"):
+        facts.append(f"due {fmt_due(task, state, now)}")
+    if task.get("repeat"):
+        facts.append(f'repeats {repeat_label(task["repeat"])}')
+    if task["level"] == "waiting":
+        facts.append(f'{task.get("who") or "someone"} has it, check back {task.get("checkBack") or "not set"}')
+    if task.get("moves"):
+        facts.append(f'moved {times(task["moves"])}')
+    if task.get("blocker"):
+        facts.append(f'in the way: {task["blocker"]}')
+    out = [label(task), f'id {task["id"]}', ", ".join(facts)]
+    if task.get("notes"):
+        out += ["Notes:", task["notes"]]
+    return "\n".join(out)
+
+
 def listing(state, now, level=None):
     zone = zone_of(state)
     here = now.astimezone(zone)
@@ -703,8 +757,14 @@ def main(argv=None):
     p.add_argument("--repeat", choices=sorted(REPEATS))
     p.add_argument("--notes", default="")
     p.add_argument("--src", default="claude")
-    for name in ("done", "drop", "remove"):
+    for name in ("show", "done", "drop", "remove"):
         sub.add_parser(name).add_argument("ref")
+    p = sub.add_parser("edit")
+    p.add_argument("ref")
+    p.add_argument("--title")
+    p.add_argument("--notes")
+    p.add_argument("--project")
+    p.add_argument("--repeat", choices=sorted(REPEATS) + ["none"])
     p = sub.add_parser("move")
     p.add_argument("ref")
     p.add_argument("due")
@@ -744,6 +804,9 @@ def main(argv=None):
         if args.cmd == "list":
             print(listing(state, now, args.level))
             return 0
+        if args.cmd == "show":
+            print(show(state, now, find(state, args.ref)))
+            return 0
         if args.cmd == "add":
             due = parse_local(args.due, zone) if args.due else None
             task = add(state, now, args.title, args.level, due, args.project, args.who, args.check,
@@ -752,6 +815,10 @@ def main(argv=None):
                      "week": "to This week", "queue": "to the queue",
                      "waiting": f'to Waiting on ({task["who"]}, check back {task["checkBack"]})'}[task["level"]]
             print(f'Added {where}: {task["title"]} ({task["id"]})')
+        elif args.cmd == "edit":
+            task = find(state, args.ref)
+            changed = edit(state, now, task, args.title, args.notes, args.project, args.repeat)
+            print(f'Edited {", ".join(changed)}: {task["title"]}')
         elif args.cmd == "done":
             task = find(state, args.ref)
             nxt = complete(state, now, task)
