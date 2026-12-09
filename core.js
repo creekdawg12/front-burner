@@ -1,7 +1,7 @@
 // Front Burner core: pure logic shared by the app and its tests.
 // No DOM, no storage, no network. Everything here takes `now` so it can be tested.
 
-export const VERSION = '1.0.1';
+export const VERSION = '1.0.2';
 export const SCHEMA = 1;
 
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -163,6 +163,24 @@ export function repeatKey(repeat) {
   const hit = REPEAT_CHOICES.find((c) => c.repeat && c.repeat.unit === repeat.unit && c.repeat.n === (repeat.n || 1));
   return hit ? hit.key : '';
 }
+// The day of the month a date falls on in the home zone.
+export const zoneDay = (date, tz) => zoneParts(new Date(date), safeZone(tz)).d;
+// The repeat rule for a choice. A monthly or yearly rule follows a day of the month:
+// `day` when one is given, otherwise the day the due date itself falls on.
+export function repeatRule(key, due, tz, day = null) {
+  const choice = REPEAT_CHOICES.find((c) => c.key === key);
+  if (!choice || !choice.repeat) return null;
+  const rule = { ...choice.repeat };
+  if (rule.unit === 'month' || rule.unit === 'year') rule.day = day || zoneDay(due, tz);
+  return rule;
+}
+export const sameRepeat = (a, b) => (!a && !b) || Boolean(a && b && a.unit === b.unit && (a.n || 1) === (b.n || 1) && (a.day || null) === (b.day || null));
+// The first occurrence after `dueIso` that is still ahead of `now`.
+export function nextAfter(dueIso, repeat, tz, now = new Date()) {
+  let due = nextDue(dueIso, repeat, tz);
+  for (let i = 0; due && i < 120 && new Date(due).getTime() <= now.getTime(); i++) due = nextDue(due, repeat, tz);
+  return due;
+}
 
 // ---------- formatting ----------
 
@@ -196,6 +214,10 @@ export function fmtRel(dueIso, now) {
 }
 export function fmtYmd(s, now) {
   return fmtDayName(parseYmd(s), now);
+}
+export function ordinal(n) {
+  const v = n % 100;
+  return `${n}${v >= 11 && v <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
 }
 export function times(n) {
   return n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
@@ -438,9 +460,7 @@ export function completeTask(state, id, now = new Date()) {
   touch(t, now);
   let next = null;
   if (t.repeat && t.due) {
-    const tz = state.settings.tz;
-    let due = nextDue(t.due, t.repeat, tz);
-    for (let i = 0; i < 120 && new Date(due).getTime() <= now.getTime(); i++) due = nextDue(due, t.repeat, tz);
+    const due = nextAfter(t.due, t.repeat, state.settings.tz, now);
     next = {
       ...TASK_DEFAULTS,
       id: newId(now),
@@ -478,19 +498,37 @@ export function reopenTask(state, id, now = new Date()) {
   return ok({ task: t });
 }
 
+// What a new time would cost a Must: only a later time counts as a move, and not in the
+// first minutes after it was added. Past the limit, a counted move needs a reason.
+export function moveCost(task, newDue, now = new Date()) {
+  const later = new Date(newDue).getTime() > new Date(task.due).getTime();
+  const fresh = now.getTime() - new Date(task.createdAt).getTime() <= GRACE_MS;
+  const counts = later && !fresh;
+  return { counts, fresh, needsReason: counts && task.moves >= MOVE_LIMIT };
+}
+
+// A move in the first minutes is a fix when the Must was typed in by hand: its repeat should
+// follow the corrected date. The next one of a repeating series is brand new too, but its day
+// belongs to the series, so it is left alone.
+export function fixesRepeat(state, task, now = new Date()) {
+  if (!task.repeat || !task.repeat.day) return false;
+  if (now.getTime() - new Date(task.createdAt).getTime() > GRACE_MS) return false;
+  return !state.tasks.some((x) => x.spawnedId === task.id);
+}
+
 export function moveMust(state, id, newDue, opts = {}, now = new Date()) {
   const t = get(state, id);
   if (!t || t.status !== 'open' || t.level !== 'must') return fail('missing');
   const due = new Date(newDue);
   if (Number.isNaN(due.getTime())) return fail('due');
   if (due.getTime() <= now.getTime()) return fail('past');
-  const later = due.getTime() > new Date(t.due).getTime();
-  const fresh = now.getTime() - new Date(t.createdAt).getTime() <= GRACE_MS;
-  const counts = later && !fresh;
+  const { counts, needsReason } = moveCost(t, due, now);
   const blocker = String(opts.blocker || '').trim();
-  if (counts && t.moves >= MOVE_LIMIT && !blocker) return fail('blocker');
+  if (needsReason && !blocker) return fail('blocker');
   const wasFar = heat(t, now, state.settings) === 'far';
   if (wasFar && !canPlaceMust(state, due, now, id)) return fail('cap', { burners: burners(state, now, id) });
+  // Fixing a brand new Must also fixes the day its repeat follows. A later move leaves that day alone.
+  if (fixesRepeat(state, t, now)) t.repeat = { ...t.repeat, day: zoneDay(due, state.settings.tz) };
   t.due = iso(due);
   if (counts) {
     t.moves += 1;
@@ -609,7 +647,11 @@ export function editTask(state, id, patch, now = new Date()) {
     t.who = name;
   }
   if ('checkBack' in patch && t.level === 'waiting' && patch.checkBack) t.checkBack = patch.checkBack;
-  if ('repeat' in patch) t.repeat = patch.repeat && t.due ? withAnchor({ n: patch.repeat.n, unit: patch.repeat.unit }, new Date(t.due), state.settings.tz) : null;
+  if ('repeat' in patch) {
+    const r = patch.repeat;
+    // A rule that names its day keeps it; one without is tied to the day the due date falls on.
+    t.repeat = r && t.due ? withAnchor({ n: r.n, unit: r.unit, ...(r.day ? { day: r.day } : {}) }, new Date(t.due), state.settings.tz) : null;
+  }
   touch(t, now);
   return ok({ task: t });
 }

@@ -123,6 +123,33 @@ class HelperTest(unittest.TestCase):
         run("2026-12-08T12:40:00Z", "check")
         self.assertIn("_planned", self.l.notices(), "check keeps the plan record")
 
+    def test_due_now_at_the_deadline(self):
+        run = self.l.run
+        # The check that lands just before the hour says so plainly.
+        self.assertTrue(run(MON.format("17:56"), "check").startswith("Must in 4 min: Submit the drainage report (12:00 pm)"))
+        self.assertTrue(run(MON.format("17:57"), "check").startswith("Due now: Submit the drainage report (12:00 pm)"))
+        self.assertTrue(run(MON.format("17:59"), "check").startswith("Due now: Submit the drainage report (12:00 pm)"))
+        self.assertIn("Overdue 1 min: Submit the drainage report (was due 12:00 pm). Ping 1.", run(MON.format("18:00"), "check"))
+
+    def test_fixing_a_new_repeat_moves_its_day(self):
+        run = self.l.run
+        t = "2026-12-01T15:00:00Z"
+        day = lambda title: next(x for x in self.l.tasks() if x["title"] == title and x["status"] == "open")
+        run(t, "add", "Fixed right away", "--level", "must", "--due", "2026-12-10 17:00", "--repeat", "monthly")
+        self.assertEqual(day("Fixed right away")["repeat"], {"n": 1, "unit": "month", "day": 10})
+        run("2026-12-01T15:02:00Z", "move", "Fixed right away", "2026-12-12 17:00")
+        self.assertEqual(day("Fixed right away")["repeat"], {"n": 1, "unit": "month", "day": 12}, "inside the first 5 minutes the repeat follows the fix")
+        self.assertEqual(day("Fixed right away")["moves"], 0)
+        run(t, "add", "Pushed back once", "--level", "must", "--due", "2026-12-10 17:00", "--repeat", "monthly")
+        run("2026-12-01T15:10:00Z", "move", "Pushed back once", "2026-12-12 17:00")
+        self.assertEqual(day("Pushed back once")["repeat"]["day"], 10, "a later move leaves the series on its day")
+        self.assertEqual(day("Pushed back once")["moves"], 1)
+        self.assertIn("Next one is due Sun Jan 10, 2027 5:00 pm", run("2026-12-12T15:00:00Z", "done", "Pushed back once"))
+        # The next one of the series is brand new too, but moving it right away leaves the series on its day.
+        run("2026-12-12T15:01:00Z", "move", "Pushed back once", "2027-01-12 17:00")
+        nxt = day("Pushed back once")
+        self.assertEqual((nxt["due"], nxt["repeat"]["day"], nxt["moves"]), ("2027-01-12T23:00:00.000Z", 10, 0))
+
     def test_rules_refuse_out_loud(self):
         run = self.l.run
         t = MON.format("15:00")

@@ -17,11 +17,15 @@ Plus a side lane, Waiting on, for when someone else has the ball. It carries a c
 ## The rules the app enforces
 
 - A Must ends four ways: done, moved to a specific time, handed off, or dropped a level. There is no snooze.
-- Moves are counted. The third move needs a reason.
+- Moves are counted. The third move needs a reason. Only a later time counts, and fixing a Must in its
+  first 5 minutes is free. The time can be changed from Move or from Edit; the rule is the same.
+- A Must can repeat: weekly, every 2 weeks, monthly, quarterly or yearly. Marking it done sets up the next one.
+  A monthly, quarterly or yearly repeat follows a day of the month and keeps it when one is pushed back.
 - A sixth Must inside the window is refused until one is dropped or moved.
 - A This week item that rolls over twice has to be decided: make it a Must, shrink it, hand it off, or send it back.
 - Queue items older than 30 days come up for a keep or kill on Fridays.
-- New items go to the Queue unless told otherwise. Nothing becomes a Must without a date and time.
+- Adding is type it, then tap where it goes: Must, This week, Queue or Waiting on. The tap adds it.
+  Nothing becomes a Must without a date and time, so Must asks for one first; a shortcut time adds it right away.
 
 ## How it is put together
 
@@ -45,9 +49,10 @@ Two scheduled tasks in Claude drive them, both in Central time:
 
 - Morning rundown, 6:34 am daily: sends what `fb.py rundown` prints. Missed Musts lead, then today's Musts,
   the rest of the week, This week, and check backs. Quiet weekends and empty days send nothing.
-- Must check, every hour at 13 past from 7 am to 7 pm: sends what `fb.py check` prints. A Must gets a
-  heads-up inside its last 75 minutes, then a ping each hour once it is overdue, slowing to every three
-  hours after the third. A check that finds nothing due ends without a word.
+- Must check, 2 minutes before every hour from 6:58 am to 6:58 pm: sends what `fb.py check` prints. A Must
+  gets a heads-up inside its last 75 minutes, so one due on the hour hears about it an hour ahead and again
+  at the deadline ("Due now"). Once it is overdue it gets a ping each hour, slowing to every three hours
+  after the third. A check that finds nothing due ends without a word.
 
 Replying to a reminder in plain words ("done", "move to Thu 2 pm", "hand off to the county", "drop")
 updates the list. A scheduled run cannot create other scheduled tasks, so exact-time one-off reminders

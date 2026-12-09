@@ -206,7 +206,8 @@ function segmented(name, options, value, onChange) {
   );
 }
 
-function timePicks(input, now, due = null) {
+// Shortcut times under a due field. With `onPick`, tapping one also finishes the sheet.
+function timePicks(input, now, due = null, onPick = null) {
   const at = (d, h, m = 0) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m);
   const short = (d) => fb.fmtTime(d).replace(':00', '');
   const tomorrow = fb.addDays(now, 1);
@@ -232,6 +233,7 @@ function timePicks(input, now, due = null) {
       pick(label, () => {
         input.value = fb.toLocalInput(d);
         input.dispatchEvent(new Event('input'));
+        if (onPick) onPick();
       }),
     ),
   );
@@ -467,7 +469,8 @@ function openMove(id) {
         needsWhy ? el('p', { class: 'nudge-note' }, `Moved ${fb.times(t.moves)} already. Say what is in the way, or pick a different ending below.`) : null,
         el('div', { class: 'sh-gap' }),
         field('New date and time', input),
-        timePicks(input, now, t.due),
+        // A shortcut time moves it right away, unless this move has to say what is in the way first.
+        timePicks(input, now, t.due, why ? () => why.focus() : go),
         why ? field('What is in the way', why) : null,
         msg,
         el('div', { class: 'bar' }, btn('Move it', go, { kind: 'primary center' }), btn('Cancel', close, { kind: 'center narrow' })),
@@ -516,7 +519,7 @@ function openMakeMust(id) {
         el('p', { class: 'sh-meta' }, t.title),
         el('div', { class: 'sh-gap' }),
         field('Date and time', input),
-        timePicks(input, now),
+        timePicks(input, now, null, go),
         msg,
         el('div', { class: 'bar' }, btn('Make it a Must', go, { kind: 'primary center' }), btn('Cancel', close, { kind: 'center narrow' })),
       ];
@@ -668,42 +671,129 @@ function openEdit(id) {
   if (!t) return;
   openSheet(
     (close) => {
+      const tz = state.settings.tz;
       const title = el('input', { type: 'text', value: t.title, autocomplete: 'off' });
       const project = el('input', { type: 'text', value: t.project, autocomplete: 'off', autocapitalize: 'characters', placeholder: 'Project number' });
       const notes = el('textarea', { rows: 3 });
       notes.value = t.notes;
+      // A repeat none of the choices describes (set some other way) stays on offer as it is.
+      const odd = Boolean(t.repeat) && !fb.repeatKey(t.repeat);
       const repeat = el(
         'select',
         {},
         fb.REPEAT_CHOICES.map((c) => el('option', { value: c.key }, c.label)),
+        odd ? el('option', { value: 'as-is' }, fb.repeatLabel(t.repeat) || 'As it is now') : null,
       );
-      repeat.value = fb.repeatKey(t.repeat);
+      repeat.value = odd ? 'as-is' : fb.repeatKey(t.repeat);
       const who = el('input', { type: 'text', value: t.who, autocomplete: 'off', autocapitalize: 'words' });
       const msg = el('p', { class: 'msg', role: 'alert' });
+      const say = (words) => {
+        msg.className = 'msg err';
+        msg.textContent = words;
+      };
+
+      // A Must's time can be fixed here too. It goes through the same rules as Move.
+      const isMust = t.level === 'must' && Boolean(t.due);
+      const dueWas = isMust ? fb.toLocalInput(new Date(t.due)) : '';
+      const due = el('input', { type: 'datetime-local', value: dueWas });
+      const dueHint = el('span', { class: 'hint' });
+      const why = el('textarea', { rows: 2, placeholder: 'What is in the way' });
+      const whyBox = el('div', { hidden: true }, field('What is in the way', why));
+      const newDue = () => (isMust && due.value !== dueWas ? fb.fromLocalInput(due.value) : null);
+      const dueNow = () => newDue() || new Date(t.due);
+
+      // A monthly or yearly repeat follows a day of the month. It keeps that day through edits,
+      // unless the item was only just added or the link under Repeats is used.
+      let followDue = false;
+      const repeatHint = el('p', { class: 'under' });
+      const rule = () => {
+        const fixing = Boolean(newDue()) && fb.fixesRepeat(state, t, new Date());
+        const kept = t.repeat && t.repeat.day && !followDue && !fixing ? t.repeat.day : null;
+        if (repeat.value !== 'as-is') return fb.repeatRule(repeat.value, dueNow(), tz, kept);
+        return t.repeat.day ? { ...t.repeat, day: kept || fb.zoneDay(dueNow(), tz) } : { ...t.repeat };
+      };
+      const refresh = () => {
+        if (!isMust) return;
+        const now = new Date();
+        const when = newDue();
+        const c = fb.moveCost(t, when || t.due, now);
+        whyBox.hidden = !(when && c.needsReason);
+        if (!when) dueHint.textContent = c.fresh ? 'Just added, so fixing the time is free.' : 'A later time counts as a move. An earlier one does not.';
+        else if (!c.counts) dueHint.textContent = 'This change does not count as a move.';
+        else dueHint.textContent = c.needsReason ? `This will be move ${t.moves + 1}. Say what is in the way.` : `This will be move ${t.moves + 1}.`;
+
+        const r = rule();
+        if (!r) {
+          repeatHint.replaceChildren('When you mark it done, the next one is set up for you.');
+          return;
+        }
+        const next = fb.nextAfter(fb.iso(dueNow()), r, tz, now);
+        const day = fb.zoneDay(dueNow(), tz);
+        const swap =
+          r.day && r.day !== day
+            ? el(
+                'button',
+                {
+                  type: 'button',
+                  onclick: () => {
+                    followDue = true;
+                    refresh();
+                  },
+                },
+                `Repeat on the ${fb.ordinal(day)} instead`,
+              )
+            : null;
+        repeatHint.replaceChildren(`After this one: ${fb.fmtDue(next, now)}.`, ...(swap ? [' ', swap] : []));
+      };
+      due.addEventListener('input', refresh);
+      repeat.addEventListener('change', refresh);
+      refresh();
+
       const go = () => {
         const patch = { title: title.value, project: project.value, notes: notes.value };
-        if (t.level === 'must') patch.repeat = fb.REPEAT_CHOICES.find((c) => c.key === repeat.value).repeat;
         if (t.level === 'waiting') patch.who = who.value;
+        const nextRule = isMust ? rule() : null;
         const snaps = fb.snapshot(state, [id]);
+        let moved = null;
+        if (isMust && due.value !== dueWas) {
+          // Check the name first, so a refused save leaves the item exactly as it was.
+          if (!title.value.trim()) return say(ERR.title);
+          const when = newDue();
+          if (!when) return say(ERR.due);
+          moved = fb.moveMust(state, id, when, { blocker: why.value }, new Date());
+          if (!moved.ok) {
+            if (moved.error === 'blocker') {
+              whyBox.hidden = false;
+              why.focus();
+            }
+            return say(moved.error === 'cap' ? `All ${state.settings.mustCap} burners are in use then. Take one off first, or pick another time.` : ERR[moved.error] || 'That did not work.');
+          }
+        }
+        // The repeat is only written when it really changed, so fixing a typo never moves its day.
+        if (isMust && !fb.sameRepeat(nextRule, t.repeat)) patch.repeat = nextRule;
         const r = fb.editTask(state, id, patch, new Date());
         if (!r.ok) {
           fb.restore(state, snaps, [], new Date());
-          msg.className = 'msg err';
-          msg.textContent = ERR[r.error] || 'That did not work.';
-          return;
+          return say(ERR[r.error] || 'That did not work.');
         }
         close();
         changed();
+        if (moved) {
+          const when = fb.fmtDue(r.task.due, new Date());
+          undoable(moved.counted ? `Moved to ${when}` : `Time set to ${when}`, snaps); // Undo takes back the whole save
+        }
       };
       return [
         el('h2', { class: 'sh-title' }, 'Edit'),
         el('div', { class: 'sh-gap' }),
         field('Name', title),
+        isMust ? el('label', { class: 'field' }, 'Due', due, dueHint) : null,
+        isMust ? whyBox : null,
         t.level === 'waiting' ? field('Who has it', who) : null,
         field('Project', project),
-        t.level === 'must' ? field('Repeats', repeat, 'When you mark it done, the next one is set up for you.') : null,
+        isMust ? field('Repeats', repeat) : null,
+        isMust ? repeatHint : null,
         field('Notes', notes),
-        t.level === 'must' ? el('p', { class: 'sh-meta' }, 'To change the time, use Move.') : null,
         msg,
         el('div', { class: 'bar' }, btn('Save', go, { kind: 'primary center' }), btn('Cancel', close, { kind: 'center narrow' })),
       ];
@@ -864,10 +954,13 @@ function openReview() {
 
 const LEVEL_WORDS = { queue: 'the queue', week: 'This week', must: 'Musts', waiting: 'Waiting on' };
 
-function openCapture(startLevel = 'queue') {
-  let level = startLevel;
+// Type it, then tap where it goes. The level buttons do the adding, and the sheet closes.
+// A Must asks for its time first, and Waiting on asks who has it.
+function openCapture(startStep = 'pick') {
+  let step = 'pick';
   let dueTouched = false;
   let ignoreDate = false;
+  let hadBang = false;
   openSheet(
     (close) => {
       const now = new Date();
@@ -881,77 +974,26 @@ function openCapture(startLevel = 'queue') {
         'aria-label': 'What needs doing',
       });
       const due = el('input', { type: 'datetime-local', min: fb.toLocalInput(now) });
+      const repeat = el(
+        'select',
+        { 'aria-label': 'Repeats' },
+        fb.REPEAT_CHOICES.map((c) => el('option', { value: c.key }, c.label)),
+      );
       const who = el('input', { type: 'text', autocapitalize: 'words', autocomplete: 'off', placeholder: 'Name or agency' });
       const check = el('input', { type: 'date', min: fb.ymd(fb.addDays(now, 1)), value: fb.ymd(fb.addDays(now, 3)) });
-      const dueBox = el('div', {}, field('Due', due, 'A Must needs a date and a time.'), timePicks(due, now));
-      const waitBox = el('div', {}, field('Who has it', who), field('Check back on', check));
-      const read = el('p', { class: 'read' });
-      const msg = el('p', { class: 'msg', role: 'status' });
-      const addBtn = btn('Add', () => add(), { kind: 'primary center' });
-      const seg = segmented(
-        'level',
-        [
-          ['queue', 'Queue'],
-          ['week', 'This week'],
-          ['must', 'Must'],
-          ['waiting', 'Waiting on'],
-        ],
-        level,
-        (v) => {
-          level = v;
-          refresh();
-          text.focus(); // keep the keyboard up so Return still adds
-        },
-      );
-      const setLevel = (v) => {
-        level = v;
-        seg.querySelector(`input[value="${v}"]`).checked = true;
+      const read = el('p', { class: 'read', hidden: true });
+      // Two places for one message: beside Cancel on the first step, above the buttons on the others.
+      const msg = el('p', { class: 'msg', role: 'status', hidden: true });
+      const pickMsg = el('p', { class: 'msg', role: 'status' });
+      const say = (words, bad = false) => {
+        for (const m of [msg, pickMsg]) {
+          m.className = bad ? 'msg err' : 'msg';
+          m.textContent = words;
+        }
       };
       const parsed = () => fb.parseQuickAdd(text.value, new Date(), state.settings);
 
-      function refresh() {
-        const p = parsed();
-        if (p.level === 'must' && level !== 'must') setLevel('must');
-        const dated = p.due && !ignoreDate;
-        if (dated && level === 'must' && !dueTouched) due.value = fb.toLocalInput(p.due);
-        dueBox.hidden = level !== 'must';
-        waitBox.hidden = level !== 'waiting';
-        addBtn.firstChild.textContent = level === 'must' ? 'Add Must' : `Add to ${LEVEL_WORDS[level]}`;
-        if (dated) {
-          read.hidden = false;
-          const makeMust = el(
-            'button',
-            {
-              type: 'button',
-              onclick: () => {
-                setLevel('must');
-                refresh();
-                text.focus();
-              },
-            },
-            'Make it a Must',
-          );
-          const notDate = el(
-            'button',
-            {
-              type: 'button',
-              onclick: () => {
-                ignoreDate = true;
-                if (!dueTouched) due.value = '';
-                refresh();
-                text.focus();
-              },
-            },
-            'Not a date',
-          );
-          const reading = el('span', {}, 'Reads as ', el('b', {}, fb.fmtDue(fb.iso(p.due), new Date())));
-          read.replaceChildren(...(level === 'must' ? [reading, notDate] : [reading, makeMust]));
-        } else {
-          read.hidden = true;
-        }
-      }
-
-      function add() {
+      function add(level) {
         const p = parsed();
         const dated = p.due && !ignoreDate;
         const input = {
@@ -959,55 +1001,137 @@ function openCapture(startLevel = 'queue') {
           level,
           project: p.project,
           due: level === 'must' ? fb.fromLocalInput(due.value) : null,
+          repeat: level === 'must' ? fb.REPEAT_CHOICES.find((c) => c.key === repeat.value).repeat : null,
           who: who.value,
           checkBack: check.value || null,
         };
         const r = fb.addTask(state, input, new Date());
         if (!r.ok) {
           if (r.error === 'cap') {
-            openCapacity(() => add());
+            openCapacity(() => add(level));
             return;
           }
-          msg.className = 'msg err';
-          msg.textContent = ERR[r.error] || 'That did not work.';
+          say(ERR[r.error] || 'That did not work.', true);
           if (r.error === 'title') text.focus();
           return;
         }
+        close();
         changed();
-        msg.className = 'msg';
-        msg.textContent =
-          level === 'must' ? `Added a Must, due ${fb.fmtDue(r.task.due, new Date())}: ${r.task.title}` : `Added to ${LEVEL_WORDS[level]}: ${r.task.title}`;
-        text.value = '';
-        due.value = '';
-        who.value = '';
-        dueTouched = false;
-        ignoreDate = false;
+        undoable(level === 'must' ? `Added a Must, due ${fb.fmtDue(r.task.due, new Date())}: ${r.task.title}` : `Added to ${LEVEL_WORDS[level]}: ${r.task.title}`, [], [r.task.id]);
+      }
+
+      // Step one: where it goes.
+      const mustNote = el('small', {}, 'Needs a date and time');
+      const levels = el(
+        'div',
+        { class: 'grid2 levels' },
+        el('button', { class: 'btn iron', type: 'button', onclick: () => show('must') }, 'Must', mustNote),
+        btn('This week', () => add('week'), { small: 'Commit to it' }),
+        btn('Queue', () => add('queue'), { small: 'No rush' }),
+        btn('Waiting on', () => show('waiting'), { small: 'Someone else has it' }),
+      );
+      const pickFoot = el('div', { class: 'pick-foot' }, pickMsg, link('Cancel', close));
+
+      // A Must: a shortcut time adds it right away. Any other time goes in the box, then Add Must.
+      const mustBox = el(
+        'div',
+        { class: 'step', tabindex: '-1', hidden: true },
+        el('div', { class: 'due-head' }, el('span', {}, 'Due'), el('span', { class: 'pillsel' }, repeat)),
+        timePicks(due, now, null, () => add('must')),
+        field('Or set the date and time', due),
+      );
+      const mustFoot = el('div', { class: 'bar', hidden: true }, btn('Add Must', () => add('must'), { kind: 'primary center' }), btn('Back', () => show('pick'), { kind: 'center narrow' }));
+
+      // Waiting on: who has it, and when to check back.
+      const people = knownPeople();
+      const waitBox = el(
+        'div',
+        { class: 'step', hidden: true },
+        field('Who has it', who),
+        people.length ? el('div', { class: 'picks' }, people.map((name) => pick(name, () => (who.value = name)))) : null,
+        field('Check back on', check),
+        dayPicks(check, now),
+      );
+      const waitFoot = el('div', { class: 'bar', hidden: true }, btn('Add to Waiting on', () => add('waiting'), { kind: 'primary center' }), btn('Back', () => show('pick'), { kind: 'center narrow' }));
+
+      function refresh() {
+        const p = parsed();
+        const dated = p.due && !ignoreDate;
+        // Typing "!" asks for a Must. Only the first time, so Back still works.
+        const bang = p.level === 'must';
+        if (bang && !hadBang && step === 'pick') {
+          hadBang = true;
+          show('must', true);
+          return;
+        }
+        hadBang = bang;
+        // Until the time box is set by hand, it follows what the words say.
+        if (!dueTouched) due.value = dated ? fb.toLocalInput(p.due) : '';
+        const reading = dated ? fb.fmtDue(fb.iso(p.due), new Date()) : '';
+        mustNote.textContent = reading || 'Needs a date and time';
+        read.hidden = !(dated && step === 'must');
+        if (!read.hidden) {
+          read.replaceChildren(
+            el('span', {}, 'Reads as ', el('b', {}, reading)),
+            el(
+              'button',
+              {
+                type: 'button',
+                onclick: () => {
+                  ignoreDate = true;
+                  refresh();
+                },
+              },
+              'Not a date',
+            ),
+          );
+        }
+      }
+
+      function show(next, typing = false) {
+        step = next;
+        levels.hidden = pickFoot.hidden = step !== 'pick';
+        mustBox.hidden = mustFoot.hidden = step !== 'must';
+        waitBox.hidden = waitFoot.hidden = step !== 'waiting';
+        msg.hidden = step === 'pick';
+        say('');
         refresh();
-        text.focus();
+        if (typing) return;
+        if (step === 'must') mustBox.focus({ preventScroll: true }); // puts the keyboard away so the times show
+        else if (step === 'waiting') who.focus();
+        else text.focus();
       }
 
       text.addEventListener('input', () => {
-        msg.textContent = '';
+        say('');
         refresh();
       });
       text.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          add();
-        }
+        if (e.key !== 'Enter' || e.isComposing) return;
+        e.preventDefault();
+        if (step === 'waiting') return who.focus();
+        if (!text.value.trim()) return say(ERR.title, true);
+        if (step === 'must' && due.value) return add('must');
+        // Return never picks a level by itself. It puts the keyboard away so the choices show.
+        if (step === 'must') mustBox.focus({ preventScroll: true });
+        else text.blur();
+        say(step === 'must' ? 'Pick when it is due.' : 'Choose where it goes.');
       });
       due.addEventListener('input', () => {
         dueTouched = Boolean(due.value);
+        if (!dueTouched) refresh();
       });
       who.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
+        if (e.key === 'Enter' && !e.isComposing) {
           e.preventDefault();
-          add();
+          add('waiting');
         }
       });
-      refresh();
+
+      if (startStep !== 'pick') show(startStep, true);
+      else refresh();
       setTimeout(() => text.focus(), 0);
-      return [text, seg, read, dueBox, waitBox, msg, el('div', { class: 'bar' }, addBtn, btn('Close', close, { kind: 'center narrow' }))];
+      return [text, read, levels, mustBox, waitBox, msg, pickFoot, mustFoot, waitFoot];
     },
     { top: true, label: 'Add' },
   ).dlg
@@ -1586,7 +1710,7 @@ if (window.visualViewport) {
   fit();
 }
 
-document.getElementById('capture').addEventListener('click', () => openCapture('queue'));
+document.getElementById('capture').addEventListener('click', () => openCapture());
 document.getElementById('open-settings').addEventListener('click', openSettings);
 document.getElementById('pilot').addEventListener('click', () => (cfg.token ? sync() : openSettings()));
 document.addEventListener('visibilitychange', () => {

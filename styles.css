@@ -69,7 +69,8 @@ h1, h2, h3, p { margin: 0; }
 
 /* ---------- top bar ---------- */
 
-.top {
+/* Scoped to the header: the add sheet is a dialog that also carries the class "top". */
+header.top {
   position: sticky; top: 0; z-index: 5;
   display: flex; align-items: center; gap: 4px;
   max-width: 592px; margin: 0 auto;
@@ -286,6 +287,32 @@ dialog.sheet.top .grab { display: none; }
 .bar { display: flex; gap: 10px; }
 .bar .btn { flex: 1; }
 .bar .btn.narrow { flex: 0 0 auto; }
+.under { margin: -6px 0 12px; font: 400 14px/1.35 var(--font); color: var(--steel); }
+.under button { display: inline-block; padding: 6px 0; color: var(--flame-ink); font-weight: 600; text-align: left; }
+
+/* The add sheet: the level buttons do the adding. Must wears the cooktop's iron. */
+.levels { margin: 0 0 6px; }
+.btn.iron { background: var(--iron); border-color: var(--iron-line); color: var(--on-iron); }
+.btn.iron small { color: var(--steel-on-iron); }
+.btn.iron:active { background: var(--iron-up); }
+.btn.iron:focus-visible { outline-color: var(--flame-soft); }
+.pick-foot { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.pick-foot .msg { flex: 1; min-height: 0; margin: 0; }
+.pick-foot .link { margin-left: auto; }
+.step:focus { outline: none; }
+.due-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 10px; font: 600 14px/1.2 var(--font); color: var(--steel); }
+.pillsel { position: relative; display: inline-flex; }
+.pillsel select {
+  min-height: 42px; padding: 0 36px 0 14px; border-radius: 21px;
+  border: 1px solid var(--line); background: var(--card);
+  font: 500 15px/1 var(--font); color: var(--ink);
+  -webkit-appearance: none; appearance: none;
+}
+.pillsel::after {
+  content: ''; position: absolute; right: 16px; top: 50%; width: 7px; height: 7px; margin-top: -6px;
+  border-right: 2px solid var(--steel); border-bottom: 2px solid var(--steel);
+  transform: rotate(45deg); pointer-events: none;
+}
 
 .rv-group { margin-top: 18px; }
 .rv-group h3 { font: 600 20px/1.2 var(--cond); margin-bottom: 2px; }
@@ -321,6 +348,6 @@ dialog.sheet.top .grab { display: none; }
   font: 500 15px/1.3 var(--font);
   box-shadow: 0 8px 28px rgb(0 0 0 / 0.28);
 }
-.toast span { overflow-wrap: anywhere; }
+.toast span { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .toast button { margin-left: auto; min-height: 36px; padding: 0 8px; color: var(--flame-soft); font-weight: 600; white-space: nowrap; }
 @media (prefers-color-scheme: dark) { .toast { background: #343B42; } }

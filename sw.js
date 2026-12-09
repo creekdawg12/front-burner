@@ -1,6 +1,6 @@
 // Front Burner service worker: lets the app open with no signal.
 // Bump VERSION with every release so phones pick up the new files.
-const VERSION = '1.0.1';
+const VERSION = '1.0.2';
 const CACHE = `front-burner-${VERSION}`;
 const SHELL = [
   './',

@@ -85,6 +85,7 @@ TASK_DEFAULTS = {
 MOVE_LIMIT = 2
 GRACE = timedelta(minutes=5)
 HEADS_UP = timedelta(minutes=75)  # ping a Must this long before it is due
+DUE_NOW = timedelta(minutes=3)  # this close to the deadline, the ping says "Due now"
 REPEAT_GAP = timedelta(minutes=170)  # overdue: three pings, then no more often than every three hours
 PLAN_OFFSETS = (-60, 10, 70)  # minutes around a due time when a timed check is worth a run
 PLAN_SPACING = timedelta(minutes=20)  # two checks closer than this are one check
@@ -456,7 +457,8 @@ def move(state, now, task, due, why=""):
     if due <= now:
         raise Refused("That time has already passed. Pick one that is still ahead.")
     old = parse_iso(task["due"])
-    counts = due > old and (now - parse_iso(task["createdAt"])) > GRACE
+    fresh = (now - parse_iso(task["createdAt"])) <= GRACE
+    counts = due > old and not fresh
     if counts and task["moves"] >= MOVE_LIMIT and not why.strip():
         raise Refused(f'This has been moved {times(task["moves"])} already. Ask what is in the way and pass it with --why, '
                       "or hand it off, shrink it, or drop it a level.")
@@ -464,6 +466,11 @@ def move(state, now, task, due, why=""):
     if was_far:
         check_must_due(state, due, now, task["id"])
     task["due"] = iso(due)
+    # Fixing a brand new Must also fixes the day its repeat follows. A later move leaves that day alone,
+    # and so does a move of the next one in a series: that one is new, but its day belongs to the series.
+    spawned = any(x.get("spawnedId") == task["id"] for x in state["tasks"])
+    if fresh and not spawned and task.get("repeat") and task["repeat"].get("day"):
+        task["repeat"] = {**task["repeat"], "day": due.astimezone(zone_of(state)).day}
     if counts:
         task["moves"] += 1
         if why.strip():
@@ -628,7 +635,8 @@ def check(state, now):
             entry = {"due": task["due"], "count": 0, "over": 0, "lastAt": None}
         local = due.astimezone(zone)
         if timedelta(0) < due - now <= HEADS_UP:
-            lines.append(f"Must in {fmt_span(due - now)}: {label(task)} ({fmt_time(local)})")
+            lead = "Due now" if due - now <= DUE_NOW else f"Must in {fmt_span(due - now)}"
+            lines.append(f"{lead}: {label(task)} ({fmt_time(local)})")
         elif due <= now:
             last = parse_iso(entry["lastAt"]) if entry.get("lastAt") else None
             if entry["over"] >= 3 and last and now - last < REPEAT_GAP:

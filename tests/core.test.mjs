@@ -344,6 +344,87 @@ test('recurrence is worked out in the home time zone, wherever the device is', (
   assert.equal(fb.completeTask(s, t.id, now).next.due, '2027-03-31T22:00:00.000Z');
 });
 
+test('what a new time would cost is known before it is saved', () => {
+  const s = fresh();
+  const t = mustAt(s, 'x', at(2026, 12, 1, 10));
+  const soon = new Date(MON.getTime() + 60000);
+  const later = at(2026, 11, 30, 12);
+  assert.deepEqual(fb.moveCost(t, at(2026, 12, 1, 11), soon), { counts: false, fresh: true, needsReason: false });
+  assert.deepEqual(fb.moveCost(t, at(2026, 12, 1, 11), later), { counts: true, fresh: false, needsReason: false });
+  assert.deepEqual(fb.moveCost(t, at(2026, 12, 1, 9), later), { counts: false, fresh: false, needsReason: false });
+  assert.deepEqual(fb.moveCost(t, t.due, later), { counts: false, fresh: false, needsReason: false }, 'the same time costs nothing');
+  t.moves = fb.MOVE_LIMIT;
+  assert.equal(fb.moveCost(t, at(2026, 12, 2, 10), later).needsReason, true);
+  assert.equal(fb.moveCost(t, at(2026, 12, 1, 9), later).needsReason, false);
+  // The move itself goes by the same answer.
+  assert.equal(fb.moveMust(s, t.id, at(2026, 12, 2, 10), {}, later).error, 'blocker');
+  assert.equal(fb.moveMust(s, t.id, at(2026, 12, 1, 9), {}, later).counted, false);
+});
+
+test('a monthly repeat keeps its day through moves and edits, and follows a fix', () => {
+  const s = fresh();
+  const now = at(2026, 12, 1, 9);
+  const add = (title) => fb.addTask(s, { title, level: 'must', due: at(2026, 12, 10, 17), repeat: fb.REPEAT_CHOICES.find((c) => c.key === 'month').repeat }, now).task;
+  // Fixing the date in the first minutes moves the day the repeat follows.
+  const a = add('Fixed right away');
+  assert.equal(a.repeat.day, 10);
+  assert.ok(fb.moveMust(s, a.id, at(2026, 12, 12, 17), {}, new Date(now.getTime() + 60000)).ok);
+  assert.deepEqual(a.repeat, { n: 1, unit: 'month', day: 12 });
+  assert.equal(a.moves, 0);
+  // A later move is a postponement: this one runs late, the series stays put.
+  const b = add('Pushed back once');
+  const later = at(2026, 12, 2, 9);
+  assert.ok(fb.moveMust(s, b.id, at(2026, 12, 12, 17), {}, later).counted);
+  assert.equal(b.repeat.day, 10);
+  assert.deepEqual(new Date(fb.completeTask(s, b.id, at(2026, 12, 12, 9)).next.due), at(2027, 1, 10, 17));
+  // An edit that does not mention the repeat leaves it alone.
+  const c = add('Edited later');
+  fb.moveMust(s, c.id, at(2026, 12, 12, 17), {}, later);
+  fb.editTask(s, c.id, { title: 'Edited later, typo fixed', notes: 'n' }, later);
+  assert.equal(c.repeat.day, 10);
+  // An edit can name the day, or leave it out so the repeat follows the due date.
+  fb.editTask(s, c.id, { repeat: { n: 3, unit: 'month', day: 10 } }, later);
+  assert.deepEqual(c.repeat, { n: 3, unit: 'month', day: 10 });
+  fb.editTask(s, c.id, { repeat: { n: 1, unit: 'month' } }, later);
+  assert.deepEqual(c.repeat, { n: 1, unit: 'month', day: 12 });
+  fb.editTask(s, c.id, { repeat: { n: 1, unit: 'week' } }, later);
+  assert.deepEqual(c.repeat, { n: 1, unit: 'week' });
+  fb.editTask(s, c.id, { repeat: null }, later);
+  assert.equal(c.repeat, null);
+  // Building rules from the choices never changes the choices.
+  assert.deepEqual(fb.REPEAT_CHOICES.find((x) => x.key === 'month').repeat, { n: 1, unit: 'month' });
+  // The next one of a series is brand new as well, but its day belongs to the series: moving it
+  // in its first minutes is free and leaves the day alone.
+  const d = add('Series');
+  const doneAt = at(2026, 12, 9, 9);
+  const next = fb.completeTask(s, d.id, doneAt).next;
+  assert.deepEqual(new Date(next.due), at(2027, 1, 10, 17));
+  const soon = new Date(doneAt.getTime() + 60000);
+  assert.equal(fb.fixesRepeat(s, next, soon), false);
+  const r = fb.moveMust(s, next.id, at(2027, 1, 12, 17), {}, soon);
+  assert.ok(r.ok && !r.counted);
+  assert.equal(next.repeat.day, 10);
+  assert.equal(fb.fixesRepeat(s, a, new Date(now.getTime() + 60000)), true);
+  assert.equal(fb.fixesRepeat(s, a, later), false);
+});
+
+test('repeat rules for the choices, and the next occurrence that is still ahead', () => {
+  const tz = 'America/Chicago';
+  assert.equal(fb.repeatRule('', '2026-12-31T23:00:00.000Z', tz), null);
+  assert.deepEqual(fb.repeatRule('week', '2026-12-31T23:00:00.000Z', tz), { n: 1, unit: 'week' });
+  assert.deepEqual(fb.repeatRule('quarter', '2026-12-31T23:00:00.000Z', tz), { n: 3, unit: 'month', day: 31 });
+  // 11:30 pm Central on the 10th is already the 11th in UTC: the day is read in the home zone.
+  assert.deepEqual(fb.repeatRule('month', '2027-01-11T05:30:00.000Z', tz), { n: 1, unit: 'month', day: 10 });
+  assert.deepEqual(fb.repeatRule('month', '2027-01-12T23:00:00.000Z', tz, 10), { n: 1, unit: 'month', day: 10 });
+  assert.equal(fb.zoneDay('2027-01-11T05:30:00.000Z', tz), 10);
+  assert.ok(fb.sameRepeat(null, null) && fb.sameRepeat({ n: 1, unit: 'month', day: 10 }, { unit: 'month', day: 10 }));
+  assert.ok(!fb.sameRepeat({ n: 1, unit: 'month', day: 10 }, { n: 1, unit: 'month', day: 12 }) && !fb.sameRepeat(null, { n: 1, unit: 'week' }));
+  // The next occurrence skips the ones already missed.
+  assert.equal(fb.nextAfter('2026-12-04T21:00:00.000Z', { n: 1, unit: 'week' }, tz, new Date('2026-12-19T15:00:00.000Z')), '2026-12-25T21:00:00.000Z');
+  assert.equal(fb.nextAfter('2027-01-12T23:00:00.000Z', { n: 3, unit: 'month', day: 10 }, tz, new Date('2026-12-09T15:00:00.000Z')), '2027-04-10T22:00:00.000Z');
+  assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 30, 31].map(fb.ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '30th', '31st']);
+});
+
 test('the offline worker and the app agree on the version', async () => {
   const { readFile } = await import('node:fs/promises');
   const sw = await readFile(new URL('../sw.js', import.meta.url), 'utf8');
